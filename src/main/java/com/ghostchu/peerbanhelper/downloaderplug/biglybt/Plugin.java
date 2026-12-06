@@ -137,7 +137,7 @@ public class Plugin implements UnloadablePlugin {
                 cfg.getPluginStringParameter("web.bind", existingInstall ? "0.0.0.0" : "127.0.0.1"),
                 cfg.getPluginIntParameter("web.port", 7759),
                 cfg.getPluginStringParameter("web.token", UUID.randomUUID().toString()));
-        this.useClientIdModifier = cfg.getPluginBooleanParameter("bt.useClientIdModifier", false);
+        this.useClientIdModifier = cfg.getPluginBooleanParameter("bt.useClientIdModifier", true);
         configModel = pluginInterface.getUIManager().createBasicPluginConfigModel("peerbanhelper.configui");
         listenPortParam = configModel.addIntParameter2("api-port", "peerbanhelper.port", settings.port);
         accessKeyParam = configModel.addStringParameter2("api-token", "peerbanhelper.token", settings.token);
