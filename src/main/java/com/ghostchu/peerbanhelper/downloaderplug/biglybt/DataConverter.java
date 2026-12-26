@@ -149,8 +149,9 @@ public class DataConverter {
         PeerStatsRecord stats = getPeerStatsRecord(peer.getStats());
         if (stats == null) return null;
         com.biglybt.pif.messaging.Message[] messages = new Message[0];
-        if (peer.supportsMessaging()) {
-            messages = peer.getSupportedMessages();
+        var supportedMessages = peer.getSupportedMessages();
+        if (supportedMessages != null) {
+            messages = supportedMessages;
         }
         var limiters = Plugin.getPBHRateLimiter(peer);
         var descriptor = peer.getDescriptor();
