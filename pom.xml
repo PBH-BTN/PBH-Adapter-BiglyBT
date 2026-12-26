@@ -13,6 +13,9 @@
     <properties>
         <java.version>11</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <plugin.id>peerbanhelperadatper</plugin.id>
+        <biglybt.min.version>4.0.0.0</biglybt.min.version>
+        <biglybt.max.version></biglybt.max.version>
     </properties>
     <build>
         <plugins>
@@ -56,13 +59,13 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <finalName>${project.name}</finalName>
+                            <finalName>${plugin.id}_${project.version}</finalName>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <minimizeJar>false</minimizeJar>
                             <createSourcesJar>false</createSourcesJar>
                             <createTestSourcesJar>false</createTestSourcesJar>
                             <shadeSourcesContent>true</shadeSourcesContent>
-                            <shadedArtifactAttached>true</shadedArtifactAttached>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
                             <transformers>
                                 <transformer
                                         implementation="org.apache.logging.log4j.maven.plugins.shade.transformer.Log4j2PluginCacheFileTransformer"/>

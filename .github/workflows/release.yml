@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          java-version: '11'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Build with Maven
+        run: mvn -B clean package --file pom.xml
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release-assets
+          JAR_PATH="$(find target -maxdepth 1 -type f -name 'peerbanhelperadatper_*.jar' | head -n 1)"
+          if [ -z "$JAR_PATH" ]; then
+            echo "No built plugin JAR found in target/" >&2
+            exit 1
+          fi
+          JAR_NAME="$(basename "$JAR_PATH")"
+          VERSION="${JAR_NAME#peerbanhelperadatper_}"
+          VERSION="${VERSION%.jar}"
+          MIN_BBT="$(mvn -q -DforceStdout help:evaluate -Dexpression=biglybt.min.version)"
+          MAX_BBT="$(mvn -q -DforceStdout help:evaluate -Dexpression=biglybt.max.version)"
+          MIN_JAVA="$(mvn -q -DforceStdout help:evaluate -Dexpression=java.version)"
+          cp "$JAR_PATH" "release-assets/$JAR_NAME"
+          cat > release-assets/update-manifest.json <<EOF
+          {
+            "pluginId": "peerbanhelperadatper",
+            "version": "${VERSION}",
+            "jarFile": "${JAR_NAME}",
+            "minBiglyBTVersion": "${MIN_BBT}",
+            "maxBiglyBTVersion": "${MAX_BBT}",
+            "minJavaVersion": ${MIN_JAVA}
+          }
+          EOF
+          (
+            cd release-assets
+            sha256sum "$JAR_NAME" update-manifest.json > SHA256SUMS
+          )
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            release-assets/*.jar \
+            release-assets/update-manifest.json \
+            release-assets/SHA256SUMS \
+            --clobber

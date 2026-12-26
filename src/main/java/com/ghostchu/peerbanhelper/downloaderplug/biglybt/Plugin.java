@@ -93,10 +93,15 @@ public class Plugin implements UnloadablePlugin {
     private final AtomicLong connectionBlockCounter = new AtomicLong(0);
     private volatile LabelParameter connectionBlockCounterLabel;
     private UTTimer counterTimer;
+    private GitHubReleaseUpdater releaseUpdater;
     private final Semaphore snapshotSlots = new Semaphore(2);
 
     @Override
     public synchronized void unload() {
+        if (releaseUpdater != null) {
+            releaseUpdater.unload();
+            releaseUpdater = null;
+        }
         pluginInterface.removeListener(lifecycle);
         if (counterTimer != null) {
             counterTimer.destroy();
@@ -151,6 +156,7 @@ public class Plugin implements UnloadablePlugin {
             updateClientIdGenerator();
             cfg.setPluginParameter("bt.useClientIdModifier", this.useClientIdModifier);
         });
+        configModel.addBooleanParameter2(GitHubReleaseUpdater.CONFIG_AUTO_UPDATE, "peerbanhelper.autoUpdate", true);
         connectionBlockCounterLabel = configModel.addLabelParameter2("peerbanhelper.connectionBlockCounter");
         updateCounterLabel();
         clientIDGeneratorOriginal = ClientIDManagerImpl.getSingleton().getGenerator();
@@ -181,6 +187,8 @@ public class Plugin implements UnloadablePlugin {
             showSettings(settings);
             counterTimer = pluginInterface.getUtilities().createTimer("PeerBanHelper counter", true);
             counterTimer.addPeriodicEvent(2000, event -> updateCounterLabel());
+            releaseUpdater = new GitHubReleaseUpdater(pluginInterface);
+            pluginInterface.getUpdateManager().registerUpdatableComponent(releaseUpdater, false);
             pluginInterface.addListener(lifecycle);
         } catch (RuntimeException e) {
             unload();
