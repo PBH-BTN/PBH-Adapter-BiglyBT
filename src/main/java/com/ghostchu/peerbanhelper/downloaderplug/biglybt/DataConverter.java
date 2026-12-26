@@ -1,21 +1,39 @@
 package com.ghostchu.peerbanhelper.downloaderplug.biglybt;
 
+import com.biglybt.core.networkmanager.NetworkConnection;
 import com.biglybt.core.peer.PEPeer;
+import com.biglybt.core.peermanager.messaging.MessageStreamEncoder;
+import com.biglybt.core.peermanager.messaging.bittorrent.ltep.LTMessageEncoder;
 import com.biglybt.pif.download.Download;
 import com.biglybt.pif.download.DownloadStats;
 import com.biglybt.pif.messaging.Message;
+import com.biglybt.pif.network.Connection;
 import com.biglybt.pif.peers.*;
 import com.biglybt.pif.tag.Tag;
 import com.biglybt.pif.torrent.Torrent;
 import com.biglybt.pif.torrent.TorrentAnnounceURLListSet;
+import com.biglybt.pifimpl.local.network.ConnectionImpl;
 import com.biglybt.pifimpl.local.peers.PeerImpl;
 import com.ghostchu.peerbanhelper.downloaderplug.biglybt.network.wrapper.*;
 import com.ghostchu.peerbanhelper.downloaderplug.biglybt.util.ByteUtil;
 
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.stream.Collectors;
 
 public class DataConverter {
+
+    private static final Field LT_EXTENSION_MAP_FIELD;
+
+    static {
+        Field field = null;
+        try {
+            field = LTMessageEncoder.class.getDeclaredField("extension_map");
+            field.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
+        LT_EXTENSION_MAP_FIELD = field;
+    }
 
     public static TorrentRecord getTorrentRecord(Torrent torrent) {
         if (torrent == null) return null;
@@ -148,11 +166,14 @@ public class DataConverter {
         }
         PeerStatsRecord stats = getPeerStatsRecord(peer.getStats());
         if (stats == null) return null;
-        com.biglybt.pif.messaging.Message[] messages = new Message[0];
+        Set<String> messages = new LinkedHashSet<>();
         var supportedMessages = peer.getSupportedMessages();
         if (supportedMessages != null) {
-            messages = supportedMessages;
+            for (Message supportedMessage : supportedMessages) {
+                messages.add(supportedMessage.getID());
+            }
         }
+        collectLTExtensions(peer, pePeer, messages);
         var limiters = Plugin.getPBHRateLimiter(peer);
         var descriptor = peer.getDescriptor();
         byte[] peerId = peer.getId();
@@ -187,12 +208,44 @@ public class DataConverter {
                 peer.supportsMessaging(),
                 peer.isPriorityConnection(),
                 peer.getHandshakeReservedBytes(),
-                Arrays.stream(messages).map(Message::getID).collect(Collectors.toList()),
+                new ArrayList<>(messages),
                 limiters.getUploadLimiter() != null || limiters.getDownloadLimiter() != null,
                 descriptor == null ? null : descriptor.getPeerSource(),
                 descriptor != null && descriptor.useCrypto(),
                 pePeer != null ? pePeer.getProtocol() : null
         );
+    }
+
+    private static void collectLTExtensions(Peer peer, PEPeer pePeer, Set<String> out) {
+        if (LT_EXTENSION_MAP_FIELD == null) {
+            return;
+        }
+        Connection connection = pePeer != null ? pePeer.getPluginConnection() : peer.getConnection();
+        if (!(connection instanceof ConnectionImpl)) {
+            return;
+        }
+        NetworkConnection coreConnection = ((ConnectionImpl) connection).getCoreConnection();
+        if (coreConnection == null || coreConnection.getOutgoingMessageQueue() == null) {
+            return;
+        }
+        MessageStreamEncoder encoder = coreConnection.getOutgoingMessageQueue().getEncoder();
+        if (!(encoder instanceof LTMessageEncoder)) {
+            return;
+        }
+        try {
+            Object rawMap = LT_EXTENSION_MAP_FIELD.get(encoder);
+            if (rawMap instanceof Map<?, ?>) {
+                Map<?, ?> extMap = (Map<?, ?>) rawMap;
+                for (Map.Entry<?, ?> entry : extMap.entrySet()) {
+                    Object key = entry.getKey();
+                    Object val = entry.getValue();
+                    if (key instanceof String && val instanceof Number && ((Number) val).intValue() != 0) {
+                        out.add((String) key);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public static PeerStatsRecord getPeerStatsRecord(PeerStats stats) {
